@@ -65,6 +65,39 @@ test('notes, event descriptions and task descriptions have usable web links on m
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
 })
 
+test('formatting a long note keeps the editing position', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 320, height: 568 }, hasTouch: true })
+  try {
+    await page.goto('./', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('navigation').getByRole('button', { name: 'Notes', exact: true }).tap()
+    await page.getByRole('button', { name: 'Create note', exact: true }).tap()
+    const note = page.getByRole('textbox', { name: 'Note content' })
+    await note.fill(Array.from({ length: 150 }, (_, index) => `Line ${index} sample`).join('\n'))
+    const top = await note.evaluate((area: HTMLTextAreaElement) => {
+      const start = area.value.indexOf('Line 45')
+      area.setSelectionRange(start, start + 'Line 45'.length)
+      area.scrollTop = 1100
+      return area.scrollTop
+    })
+    expect(top).toBeGreaterThan(0)
+
+    await page.getByTitle('Bold').tap()
+    await expect(note).toBeFocused()
+    await expect(note).toHaveValue(/\*\*Line 45\*\*/)
+    expect(await note.evaluate(area => area.scrollTop)).toBe(top)
+
+    await page.getByRole('button', { name: 'Insert link' }).tap()
+    await expect(note).toBeFocused()
+    expect(await note.evaluate(area => area.scrollTop)).toBe(top)
+    expect(await note.evaluate((area: HTMLTextAreaElement) => area.value.slice(area.selectionStart, area.selectionEnd))).toBe('https://')
+    await page.keyboard.insertText('https://example.com')
+    await expect(note).toHaveValue(/\*\*\[Line 45\]\(https:\/\/example\.com\)\*\*/)
+    expect(await note.evaluate(area => area.scrollTop)).toBe(top)
+  } finally {
+    await page.close()
+  }
+})
+
 for (const width of [320, 390, 768, 1440]) {
   test(`notes and calendar at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width == 320 ? 568 : width <= 390 ? 667 : 900 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, FileText, List, ListFilter, MoreHorizontal, Pin, Plus, Search, Trash2, Type, Bold, Italic, Eye, Pencil, Hash, Quote, ListChecks, Link2 } from 'lucide-react'
 import { format, formatDistanceToNow, parseISO } from 'date-fns'
 import ReactMarkdown from 'react-markdown'
@@ -29,19 +29,39 @@ export function NotesView({ notes, selectedId, onSelect, preview, onPreviewChang
   const [search, setSearch] = useState('')
   const [showDelete, setShowDelete] = useState(false)
   const areaRef = useRef<HTMLTextAreaElement>(null)
+  const pendingSelection = useRef<{
+    area: HTMLTextAreaElement; content: string; start: number; end: number; top: number; left: number
+  } | null>(null)
   const note = notes.find(n => n.id === selectedId)
   const filtered = [...notes].filter(n => (filter === 'all' || n.pinned) && `${n.title} ${n.content}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at))
   useEffect(() => { setShowDelete(false) }, [selectedId])
+  useLayoutEffect(() => {
+    const selection = pendingSelection.current
+    pendingSelection.current = null
+    if (!selection || areaRef.current !== selection.area || selection.area.value !== selection.content) return
+    const { area, start, end, top, left } = selection
+    area.focus({ preventScroll: true })
+    area.setSelectionRange(start, end)
+    area.scrollTop = top
+    area.scrollLeft = left
+  }, [selectedId, note?.content, preview])
+
   function insertMarkdown(prefix: string, suffix = prefix, placeholder = 'text', selectInSuffix?: string) {
     if (!note) return
     const area = areaRef.current
-    const start = area?.selectionStart ?? note.content.length
+    const text = area?.value ?? note.content
+    const start = area?.selectionStart ?? text.length
     const end = area?.selectionEnd ?? start
-    const selection = note.content.slice(start, end) || placeholder
-    const content = note.content.slice(0, start) + prefix + selection + suffix + note.content.slice(end)
+    const selection = text.slice(start, end) || placeholder
+    const content = text.slice(0, start) + prefix + selection + suffix + text.slice(end)
+    if (area) {
+      const selectionStart = start + prefix.length + (selectInSuffix ? selection.length + suffix.indexOf(selectInSuffix) : 0)
+      pendingSelection.current = {
+        area, content, start: selectionStart, end: selectionStart + (selectInSuffix ?? selection).length,
+        top: area.scrollTop, left: area.scrollLeft,
+      }
+    }
     onEdit(note.id, { content })
-    const selectionStart = start + prefix.length + (selectInSuffix ? selection.length + suffix.indexOf(selectInSuffix) : 0)
-    requestAnimationFrame(() => { area?.focus(); area?.setSelectionRange(selectionStart, selectionStart + (selectInSuffix ?? selection).length) })
   }
   return <div className={`notes-layout ${note ? 'note-open-mobile' : ''}`}>
     <aside className="notes-list-pane">
