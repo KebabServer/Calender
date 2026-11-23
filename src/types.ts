@@ -56,6 +56,10 @@ export type WatchItem = {
 export type WatchInput = Pick<WatchItem, 'title' | 'kind' | 'description' | 'season' | 'episode'>
 export type WatchUpdates = Partial<WatchInput & Pick<WatchItem, 'started' | 'currently_watching' | 'watched_on'>>
 
-export type View = 'notes' | 'calendar' | 'tasks' | 'weather' | 'food' | 'watchlist'
+export type SavedLink = { id: string; name: string; url: string }
+export type SavedLinkInput = Pick<SavedLink, 'name' | 'url'>
+export type LinkDirection = -1 | 1
+
+export type View = 'notes' | 'calendar' | 'tasks' | 'weather' | 'food' | 'watchlist' | 'links'
 export type NoteFilter = 'all' | 'pinned'
 export type EventInput = Omit<CalendarEvent, 'id' | 'created_at' | 'updated_at'>

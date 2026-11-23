@@ -8,7 +8,7 @@ A calm, responsive personal notes-and-calendar app. Made with React, TypeScript,
 - 📅 Monthly calendar with create/edit/delete events, priorities, all-day events, and start times and durations in calendar cells
 - Clone events 1–10 weeks ahead as independent events, preserving times, colors, descriptions and linked notes
 - 🔗 Link notes to events and jump between them
-- Calendar opens by default, with direct navigation to notes, to-do list, weather, food, watchlist and settings
+- Calendar opens by default, with direct navigation to notes, to-do list, weather, food, links, watchlist and settings
 - Optional seven-day agenda and event search across months
 - Add, edit, complete, reopen and delete private tasks with optional descriptions and due dates; filter Open, All or Done
 - Optional weekly task refresh at a chosen weekday and time, including while the app is closed
@@ -18,7 +18,7 @@ A calm, responsive personal notes-and-calendar app. Made with React, TypeScript,
 - Today's Finnish lunch menus for Täffä, A Bloc, UniCafe Meilahti and UniCafe Kaivopiha
 - 🌓 Light and dark themes; mobile navigation and responsive layouts
 - ☁️ Optional email/password accounts, Supabase-backed storage and cross-device sync
-- 💾 Download a JSON backup of notes, events, tasks, and watchlist entries
+- 💾 Download a JSON backup of notes, events, tasks, links and watchlist entries
 - 🚀 GitHub Pages deployment workflow included
 
 **Not yet included:** push notifications, single-occurrence exceptions, multi-day events, simultaneous editing conflict resolution, server-side account recovery UI, importing JSON backups, full offline cloud editing, or PWA installation. Events represent a single date and wall-clock time; no timezone conversion is performed.
@@ -100,6 +100,12 @@ Open **Description** while adding or editing a title to save notes or links. Eac
 For a TV show, enter the last watched season and episode when adding or editing it. **+1 episode** advances the episode within that season. Edit the entry when starting a new season, or clear both fields to remove progress. Status and progress can be updated independently.
 
 The watchlist syncs through your private account and refreshes when you open the tab, return to the app, or reconnect. Demo mode saves entries in this browser. Watchlist entries are included in JSON backups. Fresh Supabase installations use `supabase/schema.sql`. Existing projects can apply the watchlist migrations in order, through `watchlist_episode_tracking`.
+
+## Saved links
+
+Open **Links**, enter a name and an HTTP or HTTPS address, and tap **+**. Select the name to open the link in a new tab. Use the up and down arrows to change the order.
+
+Links are private to your account and included in JSON backups. Demo mode saves the list in this browser. Apply the `saved_links` migration to an existing Supabase project or use `supabase/schema.sql` for a fresh installation.
 
 ## Links in text
 

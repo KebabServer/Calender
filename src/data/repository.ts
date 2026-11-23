@@ -1,5 +1,5 @@
 import { format, addDays, subDays, addHours } from 'date-fns'
-import type { CalendarEvent, EventInput, Note, Task, TaskInput, TaskUpdates, WatchItem, WatchInput, WatchUpdates } from '../types'
+import type { CalendarEvent, EventInput, Note, SavedLink, SavedLinkInput, LinkDirection, Task, TaskInput, TaskUpdates, WatchItem, WatchInput, WatchUpdates } from '../types'
 import { weeklyCopies } from '../lib/events'
 import { nextIntervalTaskRefresh, nextTaskRefresh, refreshDemoTask, taskRefreshDue, TASK_TIMEZONE } from '../lib/task-refresh'
 import { supabase } from '../lib/supabase'
@@ -12,6 +12,9 @@ export interface Repository {
   saveTask(id: string, updates: TaskUpdates): Promise<Task>
   removeTask(id: string): Promise<void>
   restoreTask(task: Task): Promise<Task>
+  getLinks(signal?: AbortSignal): Promise<SavedLink[]>
+  createLink(input: SavedLinkInput): Promise<SavedLink>
+  moveLink(id: string, direction: LinkDirection): Promise<SavedLink[]>
   getWatchlist(signal?: AbortSignal): Promise<WatchItem[]>
   createWatchItem(input: WatchInput): Promise<WatchItem>
   saveWatchItem(id: string, updates: WatchUpdates, previousEpisode?: RecordedEpisode): Promise<WatchItem>
@@ -27,7 +30,7 @@ export interface Repository {
   removeEvent(id: string): Promise<void>
 }
 
-function demoSeed(): { notes: Note[]; events: CalendarEvent[]; tasks: Task[]; watchlist: WatchItem[] } {
+function demoSeed(): { notes: Note[]; events: CalendarEvent[]; tasks: Task[]; watchlist: WatchItem[]; links: SavedLink[] } {
   const now = new Date()
   const stamp = now.toISOString()
   const d = (offset: number) => format(addDays(now, offset), 'yyyy-MM-dd')
@@ -35,6 +38,7 @@ function demoSeed(): { notes: Note[]; events: CalendarEvent[]; tasks: Task[]; wa
   return {
     tasks: [],
     watchlist: [],
+    links: [],
     notes: [
       { id: 'demo-note-1', title: 'A little space to think', content: '## Welcome to Daymark ✨\n\nYour thoughts deserve a calm place to land. Capture ideas, keep plans close, and make space for the important things.\n\n- [x] Explore your notes\n- [ ] Add a new note\n- [ ] Plan something on your calendar\n\n**Tip:** Your demo notes live in this browser. Connect Supabase when you are ready to sync devices.', pinned: true, created_at: stamp, updated_at: stamp },
       { id: 'demo-note-2', title: 'Ideas worth keeping', content: '## Small sparks\n\n- A weekend photo walk\n- Build a morning reading habit\n- Try a new recipe on Sunday\n\n> Good ideas grow when you write them down.', pinned: false, created_at: subDays(now, 2).toISOString(), updated_at: subDays(now, 1).toISOString() },
@@ -54,7 +58,7 @@ function readDemo() {
     const raw = localStorage.getItem(DEMO_KEY)
     if (raw) {
       const value = JSON.parse(raw) as ReturnType<typeof demoSeed>
-      return { ...value, watchlist: (value.watchlist ?? []).map(item => ({ ...item, description: item.description ?? '', started: item.started ?? false, currently_watching: item.currently_watching ?? false, season: item.season ?? null, episode: item.episode ?? null })), tasks: (value.tasks ?? []).map(task => ({ ...task, description: task.description ?? '', due_date: task.due_date ?? null,
+      return { ...value, links: value.links ?? [], watchlist: (value.watchlist ?? []).map(item => ({ ...item, description: item.description ?? '', started: item.started ?? false, currently_watching: item.currently_watching ?? false, season: item.season ?? null, episode: item.episode ?? null })), tasks: (value.tasks ?? []).map(task => ({ ...task, description: task.description ?? '', due_date: task.due_date ?? null,
         refresh_weekday: task.refresh_weekday ?? null, refresh_interval_days: task.refresh_interval_days ?? null, refresh_time: task.refresh_time ?? null,
         refresh_timezone: task.refresh_timezone ?? TASK_TIMEZONE, next_refresh_at: task.next_refresh_at ?? null })) }
     }
@@ -110,6 +114,26 @@ export const demoRepository: Repository = {
   },
   async removeTask(id) {
     const state = readDemo(); state.tasks = state.tasks.filter(t => t.id !== id); writeDemo(state)
+  },
+  async getLinks() { return readDemo().links },
+  async createLink(input) {
+    const state = readDemo()
+    const link = { ...input, id: crypto.randomUUID() }
+    state.links.push(link)
+    writeDemo(state)
+    return link
+  },
+  async moveLink(id, direction) {
+    const state = readDemo()
+    const index = state.links.findIndex(link => link.id === id)
+    if (index < 0) throw new Error('Link unavailable')
+    const target = index + direction
+    if (target >= 0 && target < state.links.length) {
+      const [link] = state.links.splice(index, 1)
+      state.links.splice(target, 0, link)
+      writeDemo(state)
+    }
+    return state.links
   },
   async getWatchlist() { return readDemo().watchlist },
   async createWatchItem(input) {
@@ -199,6 +223,7 @@ export function createCloudRepository(userId: string): Repository {
   if (!supabase) throw new Error('Cloud is not configured')
   const client = supabase
   const taskColumns = 'id,title,description,due_date,refresh_weekday,refresh_interval_days,refresh_time,refresh_timezone,next_refresh_at,completed,created_at,updated_at'
+  const linkColumns = 'id,name,url'
   const watchColumns = 'id,title,kind,description,started,currently_watching,season,episode,watched_on,created_at'
   return {
     async getTasks() {
@@ -234,6 +259,22 @@ export function createCloudRepository(userId: string): Repository {
     async removeTask(id) {
       const { error } = await client.from('tasks').delete().eq('id', id).eq('user_id', userId)
       assertNoError(error)
+    },
+    async getLinks(signal) {
+      const query = client.from('saved_links').select(linkColumns).eq('user_id', userId).order('position')
+      const { data, error } = await (signal ? query.abortSignal(signal) : query)
+      assertNoError(error)
+      return data || []
+    },
+    async createLink(input) {
+      const { data, error } = await client.from('saved_links').insert(input).select(linkColumns).single()
+      assertNoError(error)
+      return data as SavedLink
+    },
+    async moveLink(id, direction) {
+      const { data, error } = await client.rpc('move_saved_link', { p_id: id, p_direction: direction })
+      assertNoError(error)
+      return (data ?? []) as SavedLink[]
     },
     async getWatchlist(signal) {
       const query = client.from('watchlist').select(watchColumns).eq('user_id', userId).order('created_at', { ascending: false })
