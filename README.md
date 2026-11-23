@@ -103,9 +103,9 @@ The watchlist syncs through your private account and refreshes when you open the
 
 ## Saved links
 
-Open **Links**, enter a name and an HTTP or HTTPS address, and tap **+**. Select the name to open the link in a new tab. Use the up and down arrows to change the order.
+Open **Links**, enter a name and an HTTP or HTTPS address, and tap **+**. Select the name to open the link in a new tab. Use the up and down arrows to change the order. Tap the trash icon to remove a link, or choose **Undo** within 10 seconds to restore it.
 
-Links are private to your account and included in JSON backups. Demo mode saves the list in this browser. Apply the `saved_links` migration to an existing Supabase project or use `supabase/schema.sql` for a fresh installation.
+Links are private to your account and included in JSON backups. Demo mode saves the list in this browser. Apply the `saved_links` and `saved_link_undo` migrations in order to an existing Supabase project or use `supabase/schema.sql` for a fresh installation.
 
 ## Links in text
 

@@ -16,6 +16,8 @@ try {
   await page.route('https://fonts.googleapis.com/**', route => route.abort())
   await page.route('https://fonts.gstatic.com/**', route => route.abort())
   const links = [{ id: 'old', name: 'Older link', url: 'https://example.com/' }]
+  let failRestore = true
+  let removed
   await page.route(`https://${project}.supabase.co/**`, route => {
     const req = route.request()
     const url = new URL(req.url())
@@ -36,6 +38,17 @@ try {
       links.reverse()
       return route.fulfill({ json: links })
     }
+    if (url.pathname === '/rest/v1/rpc/remove_saved_link') {
+      assert.deepEqual(req.postDataJSON(), { p_id: '1' })
+      removed = links.shift()
+      return route.fulfill({ json: { ...removed, sort_position: 1 } })
+    }
+    if (url.pathname === '/rest/v1/rpc/restore_saved_link') {
+      assert.deepEqual(req.postDataJSON(), { p_id: '1', p_name: 'Second link', p_url: 'https://example.org/', p_position: 1 })
+      if (failRestore) return route.fulfill({ status: 503, json: { message: 'Could not restore link. Try again.' } })
+      links.unshift(removed)
+      return route.fulfill({ json: links })
+    }
     return route.fulfill({ json: [] })
   })
   await page.goto(process.env.DAYMARK_BASE_URL || 'http://127.0.0.1:4173/Calender/', { waitUntil: 'domcontentloaded' })
@@ -49,10 +62,19 @@ try {
   await expect(items).toHaveText(['Older link', 'Second link'])
   await page.getByRole('button', { name: 'Move Second link up' }).click()
   await expect(items).toHaveText(['Second link', 'Older link'])
+  await page.getByRole('button', { name: 'Delete Second link' }).click()
+  await expect(items).toHaveText(['Older link'])
+  const undo = page.getByRole('button', { name: 'Undo link deletion' })
+  await undo.click()
+  await expect(page.getByRole('alert')).toContainText('Could not restore link')
+  await expect(undo).toBeEnabled()
+  failRestore = false
+  await undo.click()
+  await expect(items).toHaveText(['Second link', 'Older link'])
   await page.reload({ waitUntil: 'domcontentloaded' })
   await tab.click()
   await expect(items).toHaveText(['Second link', 'Older link'])
-  console.log('PASS: owner-scoped link reads, create, atomic move RPC, and order reload at 320px')
+  console.log('PASS: owner-scoped link reads, create, move, delete, Undo retry, and order reload at 320px')
 } finally {
   await browser.close()
 }

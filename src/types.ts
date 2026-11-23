@@ -57,6 +57,7 @@ export type WatchInput = Pick<WatchItem, 'title' | 'kind' | 'description' | 'sea
 export type WatchUpdates = Partial<WatchInput & Pick<WatchItem, 'started' | 'currently_watching' | 'watched_on'>>
 
 export type SavedLink = { id: string; name: string; url: string }
+export type DeletedLink = SavedLink & { sort_position: number }
 export type SavedLinkInput = Pick<SavedLink, 'name' | 'url'>
 export type LinkDirection = -1 | 1
 

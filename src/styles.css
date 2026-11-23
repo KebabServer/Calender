@@ -798,6 +798,7 @@ h1, h2, h3 { font-family: 'Manrope', 'DM Sans', sans-serif; letter-spacing: -.05
 .links-entry > span { display: block; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .links-row .icon-button { flex: none; width: 34px; height: 36px; }
 .links-row .icon-button:disabled { opacity: .3; }
+.app-shell:has(> .undo-notice) .links-undo-notice { bottom: calc(74px + env(safe-area-inset-bottom)); }
 .links-empty { padding: 18px 0; color: var(--muted); font-size: 13px; }
 .links-retry { text-decoration: underline; }
 @media (max-width: 700px) { .links-view { padding: 18px 12px; } }

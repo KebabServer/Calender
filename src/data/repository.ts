@@ -1,5 +1,5 @@
 import { format, addDays, subDays, addHours } from 'date-fns'
-import type { CalendarEvent, EventInput, Note, SavedLink, SavedLinkInput, LinkDirection, Task, TaskInput, TaskUpdates, WatchItem, WatchInput, WatchUpdates } from '../types'
+import type { CalendarEvent, EventInput, Note, DeletedLink, SavedLink, SavedLinkInput, LinkDirection, Task, TaskInput, TaskUpdates, WatchItem, WatchInput, WatchUpdates } from '../types'
 import { weeklyCopies } from '../lib/events'
 import { nextIntervalTaskRefresh, nextTaskRefresh, refreshDemoTask, taskRefreshDue, TASK_TIMEZONE } from '../lib/task-refresh'
 import { supabase } from '../lib/supabase'
@@ -15,6 +15,8 @@ export interface Repository {
   getLinks(signal?: AbortSignal): Promise<SavedLink[]>
   createLink(input: SavedLinkInput): Promise<SavedLink>
   moveLink(id: string, direction: LinkDirection): Promise<SavedLink[]>
+  removeLink(id: string): Promise<DeletedLink>
+  restoreLink(link: DeletedLink): Promise<SavedLink[]>
   getWatchlist(signal?: AbortSignal): Promise<WatchItem[]>
   createWatchItem(input: WatchInput): Promise<WatchItem>
   saveWatchItem(id: string, updates: WatchUpdates, previousEpisode?: RecordedEpisode): Promise<WatchItem>
@@ -131,6 +133,22 @@ export const demoRepository: Repository = {
     if (target >= 0 && target < state.links.length) {
       const [link] = state.links.splice(index, 1)
       state.links.splice(target, 0, link)
+      writeDemo(state)
+    }
+    return state.links
+  },
+  async removeLink(id) {
+    const state = readDemo()
+    const position = state.links.findIndex(link => link.id === id)
+    if (position < 0) throw new Error('Link unavailable')
+    const [removed] = state.links.splice(position, 1)
+    writeDemo(state)
+    return { ...removed, sort_position: position }
+  },
+  async restoreLink({ sort_position, ...link }) {
+    const state = readDemo()
+    if (!state.links.some(existing => existing.id === link.id)) {
+      state.links.splice(sort_position, 0, link)
       writeDemo(state)
     }
     return state.links
@@ -273,6 +291,19 @@ export function createCloudRepository(userId: string): Repository {
     },
     async moveLink(id, direction) {
       const { data, error } = await client.rpc('move_saved_link', { p_id: id, p_direction: direction })
+      assertNoError(error)
+      return (data ?? []) as SavedLink[]
+    },
+    async removeLink(id) {
+      const { data, error } = await client.rpc('remove_saved_link', { p_id: id }).maybeSingle()
+      assertNoError(error)
+      if (!data) throw new Error('Link unavailable')
+      return data as DeletedLink
+    },
+    async restoreLink(link) {
+      const { data, error } = await client.rpc('restore_saved_link', {
+        p_id: link.id, p_name: link.name, p_url: link.url, p_position: link.sort_position,
+      })
       assertNoError(error)
       return (data ?? []) as SavedLink[]
     },
