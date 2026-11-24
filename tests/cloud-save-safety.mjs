@@ -25,7 +25,7 @@ async function setup() {
   }
   await page.route('https://tktgencmwtanxjfkiadc.supabase.co/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
-    if (path === '/rest/v1/tasks' || path === '/rest/v1/watchlist' || path === '/rest/v1/saved_links') return route.fulfill({json:[]})
+    if (['tasks', 'watchlist', 'saved_links', 'saved_videos', 'video_categories'].some(table => path === `/rest/v1/${table}`)) return route.fulfill({json:[]})
     if (path.includes('/rest/v1/notes') || path.includes('/rest/v1/events')) {
       assert.equal(url.searchParams.get('user_id'), `eq.${id}`)
       const isNote = path.endsWith('/notes'), record = isNote ? state.note : state.event

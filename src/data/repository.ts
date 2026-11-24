@@ -1,5 +1,5 @@
 import { format, addDays, subDays, addHours } from 'date-fns'
-import type { CalendarEvent, EventInput, Note, DeletedLink, SavedLink, SavedLinkInput, LinkDirection, Task, TaskInput, TaskUpdates, WatchItem, WatchInput, WatchUpdates } from '../types'
+import type { CalendarEvent, EventInput, Note, DeletedLink, SavedLink, SavedLinkInput, LinkDirection, Task, TaskInput, TaskUpdates, SavedVideo, VideoCategory, VideoInput, VideoWatchlist, WatchItem, WatchInput, WatchUpdates } from '../types'
 import { weeklyCopies } from '../lib/events'
 import { nextIntervalTaskRefresh, nextTaskRefresh, refreshDemoTask, taskRefreshDue, TASK_TIMEZONE } from '../lib/task-refresh'
 import { supabase } from '../lib/supabase'
@@ -17,6 +17,12 @@ export interface Repository {
   moveLink(id: string, direction: LinkDirection): Promise<SavedLink[]>
   removeLink(id: string): Promise<DeletedLink>
   restoreLink(link: DeletedLink): Promise<SavedLink[]>
+  getVideoWatchlist(signal?: AbortSignal): Promise<VideoWatchlist>
+  createVideoCategory(name: string): Promise<VideoCategory>
+  createVideo(input: VideoInput): Promise<SavedVideo>
+  saveVideo(id: string, updates: Partial<VideoInput>): Promise<SavedVideo>
+  moveVideo(id: string, neighbor: string, direction: LinkDirection): Promise<SavedVideo[]>
+  removeVideo(id: string): Promise<void>
   getWatchlist(signal?: AbortSignal): Promise<WatchItem[]>
   createWatchItem(input: WatchInput): Promise<WatchItem>
   saveWatchItem(id: string, updates: WatchUpdates, previousEpisode?: RecordedEpisode): Promise<WatchItem>
@@ -32,7 +38,7 @@ export interface Repository {
   removeEvent(id: string): Promise<void>
 }
 
-function demoSeed(): { notes: Note[]; events: CalendarEvent[]; tasks: Task[]; watchlist: WatchItem[]; links: SavedLink[] } {
+function demoSeed(): { notes: Note[]; events: CalendarEvent[]; tasks: Task[]; watchlist: WatchItem[]; links: SavedLink[]; videoWatchlist: VideoWatchlist } {
   const now = new Date()
   const stamp = now.toISOString()
   const d = (offset: number) => format(addDays(now, offset), 'yyyy-MM-dd')
@@ -41,6 +47,7 @@ function demoSeed(): { notes: Note[]; events: CalendarEvent[]; tasks: Task[]; wa
     tasks: [],
     watchlist: [],
     links: [],
+    videoWatchlist: { videos: [], categories: [] },
     notes: [
       { id: 'demo-note-1', title: 'A little space to think', content: '## Welcome to Daymark ✨\n\nYour thoughts deserve a calm place to land. Capture ideas, keep plans close, and make space for the important things.\n\n- [x] Explore your notes\n- [ ] Add a new note\n- [ ] Plan something on your calendar\n\n**Tip:** Your demo notes live in this browser. Connect Supabase when you are ready to sync devices.', pinned: true, created_at: stamp, updated_at: stamp },
       { id: 'demo-note-2', title: 'Ideas worth keeping', content: '## Small sparks\n\n- A weekend photo walk\n- Build a morning reading habit\n- Try a new recipe on Sunday\n\n> Good ideas grow when you write them down.', pinned: false, created_at: subDays(now, 2).toISOString(), updated_at: subDays(now, 1).toISOString() },
@@ -60,7 +67,7 @@ function readDemo() {
     const raw = localStorage.getItem(DEMO_KEY)
     if (raw) {
       const value = JSON.parse(raw) as ReturnType<typeof demoSeed>
-      return { ...value, links: value.links ?? [], watchlist: (value.watchlist ?? []).map(item => ({ ...item, description: item.description ?? '', started: item.started ?? false, currently_watching: item.currently_watching ?? false, season: item.season ?? null, episode: item.episode ?? null })), tasks: (value.tasks ?? []).map(task => ({ ...task, description: task.description ?? '', due_date: task.due_date ?? null,
+      return { ...value, links: value.links ?? [], videoWatchlist: value.videoWatchlist ?? { videos: [], categories: [] }, watchlist: (value.watchlist ?? []).map(item => ({ ...item, description: item.description ?? '', started: item.started ?? false, currently_watching: item.currently_watching ?? false, season: item.season ?? null, episode: item.episode ?? null })), tasks: (value.tasks ?? []).map(task => ({ ...task, description: task.description ?? '', due_date: task.due_date ?? null,
         refresh_weekday: task.refresh_weekday ?? null, refresh_interval_days: task.refresh_interval_days ?? null, refresh_time: task.refresh_time ?? null,
         refresh_timezone: task.refresh_timezone ?? TASK_TIMEZONE, next_refresh_at: task.next_refresh_at ?? null })) }
     }
@@ -153,6 +160,51 @@ export const demoRepository: Repository = {
     }
     return state.links
   },
+  async getVideoWatchlist() { return readDemo().videoWatchlist },
+  async createVideoCategory(name) {
+    const state = readDemo()
+    if (state.videoWatchlist.categories.some(category => category.name.toLowerCase() === name.toLowerCase())) {
+      throw new Error('A category with this name already exists.')
+    }
+    const category = { id: crypto.randomUUID(), name }
+    state.videoWatchlist.categories.push(category)
+    writeDemo(state)
+    return category
+  },
+  async createVideo(input) {
+    const state = readDemo()
+    const video = { ...input, id: crypto.randomUUID() }
+    state.videoWatchlist.videos.push(video)
+    writeDemo(state)
+    return video
+  },
+  async saveVideo(id, updates) {
+    const state = readDemo()
+    const item = state.videoWatchlist.videos.find(video => video.id === id)
+    if (!item) throw new Error('Video unavailable')
+    Object.assign(item, updates)
+    writeDemo(state)
+    return item
+  },
+  async moveVideo(id, neighbor, direction) {
+    const state = readDemo()
+    const { videos } = state.videoWatchlist
+    const from = videos.findIndex(video => video.id === id)
+    const to = videos.findIndex(video => video.id === neighbor)
+    if (from < 0 || to < 0) throw new Error('Video unavailable')
+    if (Math.sign(to - from) === direction) {
+      const video = videos[from]
+      videos[from] = videos[to]
+      videos[to] = video
+      writeDemo(state)
+    }
+    return videos
+  },
+  async removeVideo(id) {
+    const state = readDemo()
+    state.videoWatchlist.videos = state.videoWatchlist.videos.filter(video => video.id !== id)
+    writeDemo(state)
+  },
   async getWatchlist() { return readDemo().watchlist },
   async createWatchItem(input) {
     const state = readDemo()
@@ -242,6 +294,7 @@ export function createCloudRepository(userId: string): Repository {
   const client = supabase
   const taskColumns = 'id,title,description,due_date,refresh_weekday,refresh_interval_days,refresh_time,refresh_timezone,next_refresh_at,completed,created_at,updated_at'
   const linkColumns = 'id,name,url'
+  const videoColumns = 'id,title,url,description,category_id,status'
   const watchColumns = 'id,title,kind,description,started,currently_watching,season,episode,watched_on,created_at'
   return {
     async getTasks() {
@@ -306,6 +359,41 @@ export function createCloudRepository(userId: string): Repository {
       })
       assertNoError(error)
       return (data ?? []) as SavedLink[]
+    },
+    async getVideoWatchlist(signal) {
+      const videos = client.from('saved_videos').select(videoColumns).eq('user_id', userId).order('position')
+      const categories = client.from('video_categories').select('id,name').eq('user_id', userId).order('name')
+      const [savedVideos, savedCategories] = await Promise.all([
+        signal ? videos.abortSignal(signal) : videos, signal ? categories.abortSignal(signal) : categories,
+      ])
+      assertNoError(savedVideos.error)
+      assertNoError(savedCategories.error)
+      return { videos: (savedVideos.data ?? []) as SavedVideo[], categories: savedCategories.data ?? [] }
+    },
+    async createVideoCategory(name) {
+      const { data, error } = await client.from('video_categories').insert({ name }).select('id,name').single()
+      if (error?.code === '23505') throw new Error('A category with this name already exists.')
+      assertNoError(error)
+      return data as VideoCategory
+    },
+    async createVideo(input) {
+      const { data, error } = await client.from('saved_videos').insert(input).select(videoColumns).single()
+      assertNoError(error)
+      return data as SavedVideo
+    },
+    async saveVideo(id, updates) {
+      const { data, error } = await client.from('saved_videos').update(updates).eq('id', id).eq('user_id', userId).select(videoColumns).single()
+      assertNoError(error)
+      return data as SavedVideo
+    },
+    async moveVideo(id, neighbor, direction) {
+      const { data, error } = await client.rpc('move_saved_video', { p_id: id, p_neighbor: neighbor, p_direction: direction })
+      assertNoError(error)
+      return (data ?? []) as SavedVideo[]
+    },
+    async removeVideo(id) {
+      const { error } = await client.from('saved_videos').delete().eq('id', id).eq('user_id', userId)
+      assertNoError(error)
     },
     async getWatchlist(signal) {
       const query = client.from('watchlist').select(watchColumns).eq('user_id', userId).order('created_at', { ascending: false })

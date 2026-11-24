@@ -61,6 +61,19 @@ export type DeletedLink = SavedLink & { sort_position: number }
 export type SavedLinkInput = Pick<SavedLink, 'name' | 'url'>
 export type LinkDirection = -1 | 1
 
-export type View = 'notes' | 'calendar' | 'tasks' | 'weather' | 'food' | 'watchlist' | 'links'
+export type VideoStatus = 'queue' | 'watch_again' | 'watched'
+export type VideoCategory = { id: string; name: string }
+export type SavedVideo = {
+  id: string
+  title: string
+  url: string
+  description: string
+  category_id: string | null
+  status: VideoStatus
+}
+export type VideoInput = Omit<SavedVideo, 'id'>
+export type VideoWatchlist = { videos: SavedVideo[]; categories: VideoCategory[] }
+
+export type View = 'notes' | 'calendar' | 'tasks' | 'weather' | 'food' | 'watchlist' | 'links' | 'videos'
 export type NoteFilter = 'all' | 'pinned'
 export type EventInput = Omit<CalendarEvent, 'id' | 'created_at' | 'updated_at'>

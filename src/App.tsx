@@ -10,6 +10,7 @@ import { WeatherView } from './components/WeatherView'
 import { FoodView } from './components/FoodView'
 import { WatchlistView } from './components/WatchlistView'
 import { LinksView } from './components/LinksView'
+import { VideosView } from './components/VideosView'
 import { NotesView } from './components/NotesView'
 import { UpdateNotice } from './components/UpdateNotice'
 import { updateUrl, useAppUpdate } from './lib/app-updates'
@@ -62,6 +63,7 @@ function Workspace({ session, update }: { session: Session | null; update: strin
   const [taskDraftDirty, setTaskDraftDirty] = useState(false)
   const [watchlistPending, setWatchlistPending] = useState(false)
   const [linksPending, setLinksPending] = useState(false)
+  const [videosPending, setVideosPending] = useState(false)
   const [linksUndoAvailable, setLinksUndoAvailable] = useState(false)
   const taskRevision = useRef(0)
   const [events, setEvents] = useState<CalendarEvent[]>([])
@@ -221,25 +223,29 @@ function Workspace({ session, update }: { session: Session | null; update: strin
     const request = new AbortController()
     backupRequest.current = request
     const timeout = window.setTimeout(() => request.abort(), 5000)
-    const [watchlist, links] = await Promise.allSettled([repository.getWatchlist(request.signal), repository.getLinks(request.signal)])
+    const [watchlist, links, videoWatchlist] = await Promise.allSettled([
+      repository.getWatchlist(request.signal), repository.getLinks(request.signal), repository.getVideoWatchlist(request.signal),
+    ])
     window.clearTimeout(timeout)
     if (backupRequest.current !== request) return
     backupRequest.current = null
     const missing = [
       watchlist.status === 'rejected' ? 'watchlist' : '',
       links.status === 'rejected' ? 'links' : '',
+      videoWatchlist.status === 'rejected' ? 'video watchlist' : '',
     ].filter(Boolean)
     if (missing.length) setError(`Your backup was created without the ${missing.join(' and ')}. Check your connection and export again.`)
     const data = JSON.stringify({ exported_at: new Date().toISOString(), notes, events, tasks,
       watchlist: watchlist.status === 'fulfilled' ? watchlist.value : undefined,
       links: links.status === 'fulfilled' ? links.value : undefined,
+      videoWatchlist: videoWatchlist.status === 'fulfilled' ? videoWatchlist.value : undefined,
     }, null, 2)
     const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
     const link = document.createElement('a'); link.href = url; link.download = `daymark-backup-${formatDay(new Date())}.json`; link.click(); URL.revokeObjectURL(url)
   }
   async function signOut() {
     if (updating || signingOut) return
-    if (taskBusy || taskDraftDirty || watchlistPending || linksPending || dialog) { setError('Finish or cancel your edit before signing out.'); return }
+    if (taskBusy || taskDraftDirty || watchlistPending || linksPending || videosPending || dialog) { setError('Finish or cancel your edit before signing out.'); return }
     setSigningOut(true)
     try {
       await flushNotes()
@@ -250,7 +256,7 @@ function Workspace({ session, update }: { session: Session | null; update: strin
   }
 
   async function applyUpdate() {
-    if (!update || dialog || updating || signingOut || taskBusy || taskDraftDirty || watchlistPending || linksPending || linksUndoAvailable || undoTasks.length) return
+    if (!update || dialog || updating || signingOut || taskBusy || taskDraftDirty || watchlistPending || linksPending || videosPending || linksUndoAvailable || undoTasks.length) return
     if (!navigator.onLine) { setError('Connect to the internet before updating. Your changes are still here.'); return }
     setUpdating(true)
     try {
@@ -263,12 +269,12 @@ function Workspace({ session, update }: { session: Session | null; update: strin
   }
 
   useEffect(() => {
-    if (update && navigator.onLine && !updating && !signingOut && !undoTasks.length && !linksUndoAvailable && !loading && !saving && !taskBusy && !taskDraftDirty && !watchlistPending && !linksPending && !dialog && !settingsOpen && (activeView === 'calendar' || activeView === 'weather' || activeView === 'food')
+    if (update && navigator.onLine && !updating && !signingOut && !undoTasks.length && !linksUndoAvailable && !loading && !saving && !taskBusy && !taskDraftDirty && !watchlistPending && !linksPending && !videosPending && !dialog && !settingsOpen && (activeView === 'calendar' || activeView === 'weather' || activeView === 'food')
       && !hasUnsaved
       && new URL(window.location.href).searchParams.get('daymark_release') !== update) {
       window.location.replace(updateUrl(update))
     }
-  }, [update, updating, signingOut, hasUnsaved, undoTasks.length, linksUndoAvailable, loading, saving, taskBusy, taskDraftDirty, watchlistPending, linksPending, dialog, settingsOpen, activeView])
+  }, [update, updating, signingOut, hasUnsaved, undoTasks.length, linksUndoAvailable, loading, saving, taskBusy, taskDraftDirty, watchlistPending, linksPending, videosPending, dialog, settingsOpen, activeView])
 
   if (signingOut) return <div className="app-loading" role="status">Saving changes and signing out…</div>
   if (updating) return <div className="app-loading" role="status">Saving changes and updating…</div>
@@ -278,11 +284,11 @@ function Workspace({ session, update }: { session: Session | null; update: strin
     <AlertCircle size={17}/>{error}<button onClick={() => setError('')} aria-label="Dismiss"><X size={16}/></button>
   </div>
   return <div className="app-shell">
-    {update && !undoTasks.length && !linksUndoAvailable && <UpdateNotice disabled={Boolean(dialog) || taskBusy || taskDraftDirty || watchlistPending || linksPending} onUpdate={() => void applyUpdate()}/>}
+    {update && !undoTasks.length && !linksUndoAvailable && <UpdateNotice disabled={Boolean(dialog) || taskBusy || taskDraftDirty || watchlistPending || linksPending || videosPending} onUpdate={() => void applyUpdate()}/>}
     {undoTasks.length > 0 && <div className="undo-notice" role="status"><span>{undoTasks.length === 1 ? 'Task deleted.' : `${undoTasks.length} tasks deleted.`}</span><button className="button primary" disabled={taskBusy} onClick={() => void undoTaskDeletion()}>Undo</button><button className="icon-button" disabled={taskBusy} aria-label="Dismiss undo" onClick={() => setUndoTasks([])}><X size={16}/></button></div>}
     <Sidebar active={activeView} onNavigate={navigate} onOpenSettings={() => setSettingsOpen(true)}/>
     <main className="app-main">
-      {loading ? <div className="content-loading"><LoaderCircle size={27} className="spin"/><span>Loading...</span></div> : <><WatchlistView active={activeView === 'watchlist'} repository={repository} onPendingChange={setWatchlistPending}/><LinksView active={activeView === 'links'} repository={repository} onPendingChange={setLinksPending} onUndoChange={setLinksUndoAvailable}/><TasksView active={activeView === 'tasks'} tasks={tasks} busy={taskBusy} onDraftChange={setTaskDraftDirty} onAdd={addTask} onChange={changeTask} onDelete={deleteTask}/>{activeView === 'notes' ? <NotesView notes={notes} selectedId={selectedNoteId} onSelect={selectNote} preview={noteSelection?.preview ?? true} onPreviewChange={setNotePreview} onCreate={() => void createNote()} onEdit={editNote} onDelete={id => void deleteNote(id)} filter={noteFilter} onFilter={setNoteFilter} saveStatus={selectedNoteId ? noteStatus(selectedNoteId) : 'saved'} onRetrySave={() => { setError(''); void flushNotes().catch(() => {}) }}/> : activeView === 'calendar' ? <CalendarView month={month} onMonth={setMonth} selectedDate={selectedDate} onSelectDate={setSelectedDate} events={events} notes={notes} agendaEnabled={agendaEnabled} onCreate={day => setDialog({ date: formatDay(day), event: null })} onOpenEvent={e => setDialog({ date: e.event_date, event: e })} onOpenNote={openNote}/> : activeView === 'weather' ? <WeatherView location={weatherLocation} onLocationChange={setWeatherLocation}/> : activeView === 'food' ? <FoodView/> : null}</>}
+      {loading ? <div className="content-loading"><LoaderCircle size={27} className="spin"/><span>Loading...</span></div> : <><WatchlistView active={activeView === 'watchlist'} repository={repository} onPendingChange={setWatchlistPending}/><LinksView active={activeView === 'links'} repository={repository} onPendingChange={setLinksPending} onUndoChange={setLinksUndoAvailable}/><VideosView active={activeView === 'videos'} repository={repository} onPendingChange={setVideosPending}/><TasksView active={activeView === 'tasks'} tasks={tasks} busy={taskBusy} onDraftChange={setTaskDraftDirty} onAdd={addTask} onChange={changeTask} onDelete={deleteTask}/>{activeView === 'notes' ? <NotesView notes={notes} selectedId={selectedNoteId} onSelect={selectNote} preview={noteSelection?.preview ?? true} onPreviewChange={setNotePreview} onCreate={() => void createNote()} onEdit={editNote} onDelete={id => void deleteNote(id)} filter={noteFilter} onFilter={setNoteFilter} saveStatus={selectedNoteId ? noteStatus(selectedNoteId) : 'saved'} onRetrySave={() => { setError(''); void flushNotes().catch(() => {}) }}/> : activeView === 'calendar' ? <CalendarView month={month} onMonth={setMonth} selectedDate={selectedDate} onSelectDate={setSelectedDate} events={events} notes={notes} agendaEnabled={agendaEnabled} onCreate={day => setDialog({ date: formatDay(day), event: null })} onOpenEvent={e => setDialog({ date: e.event_date, event: e })} onOpenNote={openNote}/> : activeView === 'weather' ? <WeatherView location={weatherLocation} onLocationChange={setWeatherLocation}/> : activeView === 'food' ? <FoodView/> : null}</>}
     </main>
     {dialog && <EventDialog key={dialog.event?.id || `new-${dialog.date}`} event={dialog.event} date={dialog.date} notes={notes} onClose={() => setDialog(null)} onSave={saveEvent} onDelete={deleteEvent}/>}
     {settingsOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false) }}>
