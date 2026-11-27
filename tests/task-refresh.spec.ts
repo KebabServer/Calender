@@ -89,6 +89,34 @@ test('day intervals retain the Helsinki time and phase across DST and missed ref
   for (const days of [0,-1,1.5,365001]) expect(()=>nextIntervalTaskRefresh(days,'17:45')).toThrow()
 })
 
+test('existing daily tasks sort by their refresh time and return to the priority group when reopened', async ({ page }) => {
+  await freeze(page, '2026-11-20T15:40:00Z')
+  await page.addInitScript(() => {
+    if (localStorage.getItem('daymark_demo_v1')) return
+    const daily = { refresh_interval_days: 1, refresh_time: '17:45', next_refresh_at: '2026-11-20T15:45:00Z' }
+    const tasks = [
+      { title: 'New task', created_at: '2026-11-20T14:30:00Z' },
+      { title: 'Overdue task', created_at: '2026-11-19T12:00:00Z', due_date: '2026-11-18' },
+      { title: 'Later daily task', created_at: '2026-11-16T12:00:00Z', ...daily, refresh_time: '21:00', next_refresh_at: '2026-11-20T19:00:00Z' },
+      { title: 'Earlier daily task', created_at: '2026-11-15T12:00:00Z', ...daily },
+    ].map(task => ({ ...task, id: task.title, completed: false, updated_at: task.created_at }))
+    localStorage.setItem('daymark_demo_v1', JSON.stringify({ notes: [], events: [], tasks }))
+  })
+  await page.goto('./', { waitUntil: 'domcontentloaded' })
+  const todo = page.getByRole('navigation').getByRole('button', { name: 'To-do', exact: true })
+  const titles = page.locator('.task-title')
+  await todo.click()
+  await expect(titles).toHaveText(['Overdue task', 'Earlier daily task', 'Later daily task', 'New task'])
+  await page.getByRole('checkbox', { name: 'Complete Earlier daily task', exact: true }).click()
+  await expect(titles).toHaveText(['Overdue task', 'Later daily task', 'New task', 'Earlier daily task'])
+
+  await page.clock.fastForward(6 * 60_000)
+  await expect(titles).toHaveText(['Overdue task', 'Later daily task', 'Earlier daily task', 'New task'])
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await todo.click()
+  await expect(titles).toHaveText(['Overdue task', 'Later daily task', 'Earlier daily task', 'New task'])
+})
+
 test('Undo across an interval boundary restores the task open in its new cycle', async ({ page }) => {
   await freeze(page,'2026-11-20T15:44:50Z')
   await page.goto('./',{waitUntil:'domcontentloaded'})

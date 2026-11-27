@@ -61,8 +61,11 @@ export function TasksView({ active, tasks, busy, onDraftChange, onAdd, onChange,
   const open = tasks.filter(t => !t.completed).length
   const visible = tasks.filter(t => filter === 'all' || (filter === 'done' ? t.completed : !t.completed))
     .map(task => {
-      const due = task.completed ? Infinity : dueAt(task)
-      return { task, urgentDue: due < now + urgentWindow ? due : Infinity }
+      if (task.completed) return { task, urgentDue: Infinity }
+      const due = dueAt(task)
+      const urgentDue = due < now + urgentWindow ? due : Infinity
+      const dailyRefresh = taskRefreshDays(task) === 1 && task.next_refresh_at ? Date.parse(task.next_refresh_at) : Infinity
+      return { task, urgentDue: dailyRefresh < urgentDue ? dailyRefresh : urgentDue }
     })
     .sort((a, b) => {
       if (a.task.completed !== b.task.completed) return a.task.completed ? 1 : -1
