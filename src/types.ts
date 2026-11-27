@@ -34,6 +34,7 @@ export type Task = {
   refresh_timezone: string
   next_refresh_at: string | null
   completed: boolean
+  completed_at: string | null
   created_at: string
   updated_at: string
 }

@@ -101,6 +101,69 @@ test('older browser tasks load with blank optional details', async ({ page }) =>
   await expect(page.locator('.task-description')).toHaveText('Updated safely')
 })
 
+test.describe('deadline ordering across a clock change', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' })
+
+  test('open tasks enter the urgent group when fewer than 48 hours remain', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-11-01T07:00:00Z') })
+    await page.clock.pauseAt(new Date('2026-11-01T07:59:59.999Z'))
+    await page.addInitScript(() => {
+      const tasks = [
+        { title: 'Due Monday', due_date: '2026-11-02', created_at: '2026-10-28T15:00:00Z' },
+        { title: 'Due today', due_date: '2026-11-01', created_at: '2026-10-31T10:00:00Z' },
+        { title: 'Newest', due_date: null, created_at: '2026-11-01T07:10:00Z' },
+        { title: 'Due Thursday', due_date: '2026-11-05', created_at: '2026-10-30T14:00:00Z' },
+        { title: 'Overdue', due_date: '2026-10-31', created_at: '2026-10-31T12:00:00Z' },
+      ].map(task => ({ ...task, id: task.title, updated_at: task.created_at, completed: false }))
+      localStorage.setItem('daymark_demo_v1', JSON.stringify({ notes: [], events: [], tasks }))
+    })
+    await page.goto('./', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('navigation').getByRole('button', { name: 'To-do', exact: true }).click()
+    const titles = page.locator('.task-title')
+    await expect(titles).toHaveText(['Overdue', 'Due today', 'Newest', 'Due Thursday', 'Due Monday'])
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    await page.clock.runFor(1)
+    await expect(titles).toHaveText(['Overdue', 'Due today', 'Due Monday', 'Newest', 'Due Thursday'])
+  })
+})
+
+test('completed tasks keep their completion order across edits, Undo and reload', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-18T15:00:00Z') })
+  await page.addInitScript(() => {
+    if (localStorage.getItem('daymark_demo_v1')) return
+    const tasks = [
+      { id: 'first', title: 'Created first', completed: false, created_at: '2026-11-15T12:00:00Z', updated_at: '2026-11-15T12:00:00Z' },
+      { id: 'second', title: 'Created second', completed: false, created_at: '2026-11-17T12:00:00Z', updated_at: '2026-11-17T12:00:00Z' },
+      { id: 'legacy', title: 'Already finished', completed: true, created_at: '2026-11-18T12:00:00Z', updated_at: '2026-11-18T13:00:00Z' },
+    ]
+    localStorage.setItem('daymark_demo_v1', JSON.stringify({ notes: [], events: [], tasks }))
+  })
+  await page.goto('./', { waitUntil: 'domcontentloaded' })
+  const todo = page.getByRole('navigation').getByRole('button', { name: 'To-do', exact: true })
+  await todo.click()
+  const titles = page.locator('.task-title')
+  await expect(titles).toHaveText(['Created second', 'Created first', 'Already finished'])
+  await page.getByRole('checkbox', { name: 'Complete Created second', exact: true }).click()
+  await page.clock.runFor(1_000)
+  await page.getByRole('checkbox', { name: 'Complete Created first', exact: true }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(titles).toHaveText(['Created first', 'Created second', 'Already finished'])
+
+  await page.getByRole('button', { name: 'Edit Created second', exact: true }).click()
+  await page.getByLabel('Description', { exact: true }).fill('Edited after completion')
+  await page.getByRole('button', { name: 'Save task', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete Created second', exact: true }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(titles).toHaveText(['Created first', 'Created second', 'Already finished'])
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await todo.click()
+  await expect(titles).toHaveText(['Created first', 'Created second', 'Already finished'])
+
+  await page.getByRole('checkbox', { name: 'Reopen Created second', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Complete Created second', exact: true }).click()
+  await expect(titles).toHaveText(['Created second', 'Created first', 'Already finished'])
+})
+
 test('Undo restores multiple deleted tasks with their original identity and completion status', async ({ page }) => {
   await page.goto('./', { waitUntil: 'domcontentloaded' })
   const nav = page.getByRole('navigation', { name: 'Main navigation' })

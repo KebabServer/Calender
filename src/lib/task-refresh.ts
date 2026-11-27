@@ -58,5 +58,5 @@ export function refreshDemoTask(task: Task, now = Date.now()): Task {
   const next = task.refresh_interval_days != null
     ? nextIntervalTaskRefresh(task.refresh_interval_days, task.refresh_time, now, task.next_refresh_at!)
     : nextTaskRefresh(task.refresh_weekday!, task.refresh_time, now)
-  return { ...task, completed: false, updated_at: new Date(now).toISOString(), next_refresh_at: next }
+  return { ...task, completed: false, completed_at: null, updated_at: new Date(now).toISOString(), next_refresh_at: next }
 }

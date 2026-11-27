@@ -6,6 +6,8 @@ create table public.tasks (
   description text not null default '' constraint tasks_description_length check (char_length(description) <= 5000),
   due_date date constraint tasks_due_date_range check (due_date between date '0001-01-01' and date '9999-12-31'),
   completed boolean not null default false,
+  completed_at timestamptz,
+  constraint tasks_completion_time_check check (completed = (completed_at is not null)),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -131,6 +133,27 @@ $$;
 revoke all on function public.set_task_refresh_schedule() from public, anon, authenticated;
 create trigger set_task_refresh_schedule before insert or update on public.tasks
 for each row execute function public.set_task_refresh_schedule();
+
+create function public.stamp_task_completion()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if not new.completed then
+    new.completed_at := null;
+  elsif tg_op = 'INSERT' then
+    -- Undo can supply the original completion time.
+    new.completed_at := coalesce(new.completed_at, clock_timestamp());
+  elsif not old.completed then
+    new.completed_at := clock_timestamp();
+  else
+    new.completed_at := old.completed_at;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.stamp_task_completion() from public, anon, authenticated;
+-- Trigger names determine order. The refresh trigger may reopen an Undo insert first.
+create trigger stamp_task_completion before insert or update on public.tasks
+for each row execute function public.stamp_task_completion();
 
 -- Catch up immediately when the owner opens the app, without bypassing RLS.
 create or replace function public.refresh_weekly_tasks()

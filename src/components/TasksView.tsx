@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalendarDays, Check, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
-import { format, isValid, parseISO } from 'date-fns'
+import { addDays, endOfDay, format, isValid, parseISO, startOfDay } from 'date-fns'
 import type { Task, TaskInput, TaskUpdates } from '../types'
 import { MAX_REFRESH_DAYS, nextIntervalTaskRefresh, taskRefreshDays, TASK_TIMEZONE } from '../lib/task-refresh'
 import { LinkedText } from './TextLinks'
@@ -13,6 +13,12 @@ type Props = {
   onDelete: (id: string) => Promise<void>
 }
 
+const urgentWindow = 48 * 60 * 60 * 1000
+
+function dueAt(task: Task) {
+  return task.due_date ? endOfDay(parseISO(task.due_date)).getTime() : Infinity
+}
+
 export function TasksView({ active, tasks, busy, onDraftChange, onAdd, onChange, onDelete }: Props) {
   const [draft, setDraft] = useState('')
   const [description, setDescription] = useState('')
@@ -23,13 +29,50 @@ export function TasksView({ active, tasks, busy, onDraftChange, onAdd, onChange,
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [filter, setFilter] = useState<'open' | 'all' | 'done'>('all')
   const [error, setError] = useState('')
+  const [now, setNow] = useState(Date.now)
   const dirty = Boolean(draft.trim() || description.trim() || dueDate || refresh || editingTask)
   useEffect(() => { onDraftChange(dirty) }, [dirty, onDraftChange])
+  useEffect(() => {
+    if (!active) return
+    let timer: number
+    function updateClock() {
+      window.clearTimeout(timer)
+      const current = Date.now()
+      setNow(current)
+      let next = addDays(startOfDay(current), 1).getTime()
+      for (const task of tasks) {
+        if (task.completed || !task.due_date) continue
+        const entersWindow = dueAt(task) - urgentWindow + 1
+        if (entersWindow > current) next = Math.min(next, entersWindow)
+      }
+      timer = window.setTimeout(updateClock, next - current)
+    }
+    updateClock()
+    window.addEventListener('focus', updateClock)
+    document.addEventListener('visibilitychange', updateClock)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', updateClock)
+      document.removeEventListener('visibilitychange', updateClock)
+    }
+  }, [active, tasks])
   const hasDraft = Boolean(draft || description || dueDate || refresh || editingTask)
-  const today = format(new Date(), 'yyyy-MM-dd')
+  const today = format(now, 'yyyy-MM-dd')
   const open = tasks.filter(t => !t.completed).length
   const visible = tasks.filter(t => filter === 'all' || (filter === 'done' ? t.completed : !t.completed))
-    .sort((a, b) => Number(a.completed) - Number(b.completed) || b.created_at.localeCompare(a.created_at))
+    .map(task => {
+      const due = task.completed ? Infinity : dueAt(task)
+      return { task, urgentDue: due < now + urgentWindow ? due : Infinity }
+    })
+    .sort((a, b) => {
+      if (a.task.completed !== b.task.completed) return a.task.completed ? 1 : -1
+      if (a.task.completed) {
+        const byCompletion = Date.parse(b.task.completed_at ?? b.task.updated_at) - Date.parse(a.task.completed_at ?? a.task.updated_at)
+        if (byCompletion) return byCompletion
+      }
+      if (a.urgentDue !== b.urgentDue) return a.urgentDue - b.urgentDue
+      return Date.parse(b.task.created_at) - Date.parse(a.task.created_at)
+    }).map(({ task }) => task)
   function reset() { setDraft(''); setDescription(''); setDueDate(''); setRefresh(false); setInterval('7'); setRefreshTime('17:45'); setEditingTask(null); setError('') }
   async function submit(e: React.FormEvent) {
     e.preventDefault()

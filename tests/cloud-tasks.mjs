@@ -16,7 +16,7 @@ try {
   if(url.pathname.includes('/rest/v1/tasks')) {
    if(method!=='DELETE'){
     const selected=url.searchParams.get('select')?.split(',')||[]
-    assert.ok(selected.includes('description')&&selected.includes('due_date')&&selected.includes('refresh_weekday')&&selected.includes('next_refresh_at'))
+    assert.ok(selected.includes('description')&&selected.includes('due_date')&&selected.includes('refresh_weekday')&&selected.includes('next_refresh_at')&&selected.includes('completed_at'))
    }
    if(method==='POST') {
     if(fail)return r.fulfill({status:503,json:{message:'Temporary save failure'}})
@@ -30,10 +30,17 @@ try {
      if(!exists)tasks.push(input)
      return r.fulfill({json:exists?[]:[input]})
     }
-    const task={...input,id:'mock-task',created_at:new Date().toISOString(),updated_at:new Date().toISOString()};tasks.push(task);return r.fulfill({json:task})
+    const task={...input,id:'mock-task',completed_at:null,created_at:new Date().toISOString(),updated_at:new Date().toISOString()};tasks.push(task);return r.fulfill({json:task})
    }
    assert.equal(url.searchParams.get('user_id'),`eq.${id}`)
-   if(method==='PATCH'){Object.assign(tasks[0],r.request().postDataJSON());return r.fulfill({json:tasks[0]})}
+   if(method==='PATCH'){
+    const input=r.request().postDataJSON()
+    assert.ok(!('completed_at' in input))
+    if(input.completed===true&&!tasks[0].completed)tasks[0].completed_at='2026-11-26T12:00:00Z'
+    if(input.completed===false)tasks[0].completed_at=null
+    Object.assign(tasks[0],input)
+    return r.fulfill({json:tasks[0]})
+   }
    if(method==='DELETE'){tasks=[];return r.fulfill({status:204,body:''})}
    ownerReads++;return r.fulfill({json:r.request().headers().accept?.includes('vnd.pgrst.object')?tasks[0]:tasks})
   }
@@ -82,7 +89,7 @@ try {
  failRestore=false
  await page.getByRole('button',{name:'Undo',exact:true}).click()
  await page.getByRole('checkbox',{name:'Reopen Private synced task',exact:true}).waitFor()
- for(const field of ['id','title','description','due_date','completed','created_at'])assert.equal(tasks[0][field],original[field])
+ for(const field of ['id','title','description','due_date','completed','completed_at','created_at'])assert.equal(tasks[0][field],original[field])
  assert.ok(await page.getByRole('checkbox',{name:'Reopen Private synced task',exact:true}).isChecked())
  await page.getByRole('button',{name:'Delete Private synced task',exact:true}).click()
  concurrentRestore=true
@@ -98,5 +105,6 @@ try {
  await page.locator('.task-due').waitFor({state:'detached'})
  assert.equal(tasks[0].description,'')
  assert.equal(tasks[0].due_date,null)
+ assert.equal(tasks[0].completed_at,original.completed_at)
  console.log('PASS: private task CRUD/details/due dates, visible completion, owner-scoped Undo, retry after failure, original identity/status/details, clearing optional fields, and concurrent restore without overwriting remote edits')
 }finally{await browser.close()}

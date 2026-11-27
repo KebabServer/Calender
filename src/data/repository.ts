@@ -69,7 +69,8 @@ function readDemo() {
       const value = JSON.parse(raw) as ReturnType<typeof demoSeed>
       return { ...value, links: value.links ?? [], videoWatchlist: value.videoWatchlist ?? { videos: [], categories: [] }, watchlist: (value.watchlist ?? []).map(item => ({ ...item, description: item.description ?? '', started: item.started ?? false, currently_watching: item.currently_watching ?? false, season: item.season ?? null, episode: item.episode ?? null })), tasks: (value.tasks ?? []).map(task => ({ ...task, description: task.description ?? '', due_date: task.due_date ?? null,
         refresh_weekday: task.refresh_weekday ?? null, refresh_interval_days: task.refresh_interval_days ?? null, refresh_time: task.refresh_time ?? null,
-        refresh_timezone: task.refresh_timezone ?? TASK_TIMEZONE, next_refresh_at: task.next_refresh_at ?? null })) }
+        refresh_timezone: task.refresh_timezone ?? TASK_TIMEZONE, next_refresh_at: task.next_refresh_at ?? null,
+        completed_at: task.completed ? task.completed_at ?? task.updated_at : null })) }
     }
   } catch { /* If storage is unavailable, seed fresh data */ }
   const value = demoSeed()
@@ -95,7 +96,7 @@ export const demoRepository: Repository = {
   async createTask(input) {
     const state = readDemo()
     const now = new Date().toISOString()
-    const task: Task = { ...input, id: crypto.randomUUID(), completed: false, created_at: now, updated_at: now,
+    const task: Task = { ...input, id: crypto.randomUUID(), completed: false, completed_at: null, created_at: now, updated_at: now,
       next_refresh_at: initialTaskRefresh(input, Date.parse(now)) }
     state.tasks.unshift(task); writeDemo(state); return task
   },
@@ -109,7 +110,9 @@ export const demoRepository: Repository = {
       || updated.refresh_weekday !== current.refresh_weekday
       || updated.refresh_time !== current.refresh_time
       || updated.refresh_timezone !== current.refresh_timezone
-    const saved = { ...(scheduleChanged ? current : refreshDemoTask(current, now)), ...updates, updated_at: new Date(now).toISOString() }
+    const base = scheduleChanged ? current : refreshDemoTask(current, now)
+    const saved = { ...base, ...updates, updated_at: new Date(now).toISOString() }
+    saved.completed_at = saved.completed ? base.completed_at ?? saved.updated_at : null
     if (scheduleChanged) saved.next_refresh_at = initialTaskRefresh(saved, now)
     state.tasks = state.tasks.map(t => t.id === id ? saved : t)
     writeDemo(state); return saved
@@ -292,7 +295,7 @@ function assertNoError(error: { message: string } | null) {
 export function createCloudRepository(userId: string): Repository {
   if (!supabase) throw new Error('Cloud is not configured')
   const client = supabase
-  const taskColumns = 'id,title,description,due_date,refresh_weekday,refresh_interval_days,refresh_time,refresh_timezone,next_refresh_at,completed,created_at,updated_at'
+  const taskColumns = 'id,title,description,due_date,refresh_weekday,refresh_interval_days,refresh_time,refresh_timezone,next_refresh_at,completed,completed_at,created_at,updated_at'
   const linkColumns = 'id,name,url'
   const videoColumns = 'id,title,url,description,category_id,status'
   const watchColumns = 'id,title,kind,description,started,currently_watching,season,episode,watched_on,created_at'
@@ -321,7 +324,7 @@ export function createCloudRepository(userId: string): Repository {
       // Ignore an existing ID: another device may have already restored/edited it.
       const { data, error } = await client.from('tasks').upsert({ id: task.id, user_id: userId, title: task.title, description: task.description, due_date: task.due_date,
         refresh_weekday: task.refresh_weekday, refresh_interval_days: task.refresh_interval_days, refresh_time: task.refresh_time, refresh_timezone: task.refresh_timezone, next_refresh_at: task.next_refresh_at,
-        completed: task.completed, created_at: task.created_at, updated_at: new Date().toISOString() }, { onConflict: 'id', ignoreDuplicates: true }).select(taskColumns)
+        completed: task.completed, completed_at: task.completed_at, created_at: task.created_at, updated_at: new Date().toISOString() }, { onConflict: 'id', ignoreDuplicates: true }).select(taskColumns)
       assertNoError(error)
       if (data?.[0]) return data[0] as Task
       const { data: existing, error: readError } = await client.from('tasks').select(taskColumns).eq('id', task.id).eq('user_id', userId).single()

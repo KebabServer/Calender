@@ -73,7 +73,7 @@ test('weekly deadlines keep Helsinki wall-clock time across DST and skip missed 
   expect(nextTaskRefresh(1,'17:45',Date.parse('2027-03-27T12:00:00Z'))).toBe('2027-03-29T14:45:00.000Z')
   expect(nextTaskRefresh(7,'03:30',Date.parse('2027-03-27T12:00:00Z'))).toBe('2027-03-28T01:30:00.000Z')
   expect(nextTaskRefresh(7,'03:30',Date.parse('2026-10-24T12:00:00Z'))).toBe('2026-10-25T01:30:00.000Z')
-  const task: Task = {id:'missed',title:'Weekly',description:'Keep me',due_date:'2026-11-01',completed:true,created_at:'2026-10-01T12:00:00Z',updated_at:'2026-10-01T12:00:00Z',refresh_weekday:1,refresh_interval_days:null,refresh_time:'17:45',refresh_timezone:TASK_TIMEZONE,next_refresh_at:'2026-11-02T15:45:00Z'}
+  const task: Task = {id:'missed',title:'Weekly',description:'Keep me',due_date:'2026-11-01',completed:true,completed_at:'2026-10-01T12:00:00Z',created_at:'2026-10-01T12:00:00Z',updated_at:'2026-10-01T12:00:00Z',refresh_weekday:1,refresh_interval_days:null,refresh_time:'17:45',refresh_timezone:TASK_TIMEZONE,next_refresh_at:'2026-11-02T15:45:00Z'}
   const refreshed = refreshDemoTask(task,Date.parse('2026-11-23T15:46:00Z'))
   expect(refreshed).toMatchObject({id:task.id,description:task.description,due_date:task.due_date,created_at:task.created_at,completed:false,next_refresh_at:'2026-11-30T15:45:00.000Z'})
   expect(refreshDemoTask(refreshed,Date.parse('2026-11-23T15:47:00Z'))).toBe(refreshed)

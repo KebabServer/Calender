@@ -77,6 +77,8 @@ Open **To-do**, type a task and tap **+** (or press Enter). Use the checkbox to 
 
 **Description** and **Due date** are optional when adding or editing a task. They appear below its title and survive completion, reloads, and deletion Undo. Open tasks with a past due date are marked overdue. Due dates are calendar dates and do not shift between timezones. Use the small **×** beside Due date to remove it, or clear the description and save.
 
+Overdue tasks and tasks due in less than 48 hours appear first, with the earliest deadlines on top. Due dates end at local midnight. Other open tasks are listed newest first. Completed tasks are listed by most recent completion. For tasks completed before this feature, Daymark uses their last saved update as an estimate of completion.
+
 Existing projects with the tasks table can run `supabase/migrations/20261118010802_add_task_details.sql` once to add these fields. The connected production project is already upgraded; fresh installations use the updated `supabase/schema.sql` or `supabase/tasks.sql`. This migration keeps existing tasks and ownership policies intact.
 
 ### Repeating task refresh
